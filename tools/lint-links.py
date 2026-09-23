@@ -14,7 +14,7 @@
 """
 import collections, io, json, os, re, subprocess, sys
 
-ROOT = r"C:/Users/ziyi_/Claude/imperial-longevity"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
 
@@ -23,7 +23,8 @@ def rulers():
           "const fs2 = fs.readdirSync('js').filter(f => /^data-\\d/.test(f) && !/pinyin|nianhao/.test(f)).sort();"
           "const out = []; for (const f of fs2) { const m = await import(pathToFileURL('js/' + f).href);"
           "for (const r of m.default) out.push(r.n + '@' + r.d); } process.stdout.write(JSON.stringify(out));")
-    p = subprocess.run(["node", "--input-type=module", "-e", js], cwd=ROOT, capture_output=True)
+    p = subprocess.run([os.environ.get("NODE", "node"), "--input-type=module", "-e", js],
+                       cwd=ROOT, capture_output=True)
     if p.returncode:
         raise SystemExit(p.stderr.decode("utf-8", "replace"))
     return set(json.loads(p.stdout.decode("utf-8")))

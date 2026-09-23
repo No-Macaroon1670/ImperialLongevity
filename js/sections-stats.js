@@ -35,19 +35,19 @@ export const SECTIONS = [
   },
   {
     id: 'km', title: 'Kaplan–Meier 生存曲线',
-    desc: '本页的核心图。默认按登基后年数：每人从 t=0 进入，答「坐上龙椅之后还能活多久」。',
+    desc: '默认观察首次在位：每人从 t=0 进入，首次离位即删失；关掉删失开关可随访至死亡。',
     controls: [
       sel('kmGroup', '分组变量', Object.entries(GROUPINGS).map(([k, v]) => [k, v.label])),
       sel('kmScale', '时间轴', [['reign', '登基后年数'], ['age', '年龄（左截断）']]),
       sel('kmFromAge', '条件起点年龄', FROM_AGE_OPTS, undefined, { title: FROM_AGE_TIP }),
-      tog('kmCensorAbd', '退位时删失（仅在位尺度）'),
+      tog('kmCensorAbd', '首次离位时删失（仅登基后尺度）'),
       tog('kmCI', '显示 95% 置信带'),
     ],
     render: renderKM,
   },
   {
-    id: 'cif', title: '竞争风险：被杀 vs 病死的累积发生率',
-    desc: '把死亡拆成被杀／病死两个竞争终点，各算累积发生率。',
+    id: 'cif', title: '竞争风险：三类死因的累积发生率',
+    desc: '非正常死亡、正常死亡与死因不明三个竞争终点，各算累积发生率。',
     controls: [
       sel('cifScale', '时间轴', [['age', '年龄'], ['reign', '登基后年数']]),
       sel('kmFromAge', '条件起点年龄', FROM_AGE_OPTS, undefined, { title: FROM_AGE_TIP }),

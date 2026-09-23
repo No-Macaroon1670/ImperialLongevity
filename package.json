@@ -1,0 +1,15 @@
+{
+  "name": "imperial-longevity",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint:js": "node tools/lint-js.mjs",
+    "lint:events": "python tools/lint-events.py",
+    "lint:links": "python tools/lint-links.py",
+    "check": "npm run lint:js && npm run lint:events && npm run lint:links && npm test"
+  }
+}

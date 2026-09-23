@@ -90,7 +90,8 @@ export function renderBox(host, list, opts) {
     const box = h('div', { class: `result ${w && w.p < 0.05 ? 'sig-up' : ''}` });
     box.appendChild(h('strong', { text: '两组比较：' }));
     box.appendChild(document.createTextNode(
-      ` 均值差（${groups[0].label} − ${groups[1].label}）= ${fmt1(w.diff)} 岁，95% CI ${fmt1(w.ci[0])} – ${fmt1(w.ci[1])}，Welch t = ${fmt2(w.t)}，${fmtP(w.p)}；` +
+      (w ? ` 均值差（${groups[0].label} − ${groups[1].label}）= ${fmt1(w.diff)} 岁，95% CI ${fmt1(w.ci[0])} – ${fmt1(w.ci[1])}，Welch t = ${fmt2(w.t)}，${fmtP(w.p)}；`
+        : ' Welch 检验无法估计：两组各须至少 2 个有效观测，且均值差的标准误须大于零；') +
       ` Mann–Whitney U 检验 ${fmtP(mw.p)}。`));
     host.appendChild(box);
   }
@@ -225,7 +226,7 @@ export function renderHypotheses(host, list, opts) {
     const w = welch(a, b), mw = mannWhitney(a, b);
     if (!w || !mw) {
       na('H1', '大一统王朝皇帝寿命显著高于分裂时期皇帝。',
-        `本假说需要「大一统」与「分裂」两组同时有数据，当前分别为 ${a.length} 位和 ${b.length} 位（须各 ≥1）。请在上方「时期」中同时勾选两者。`);
+        `本假说需要「大一统」与「分裂」两组各至少 2 个有效观测，且均值差标准误大于零；当前分别为 ${a.length} 位和 ${b.length} 位。请放宽筛选。`);
       return;
     }
     const su = survivalInput(U, { scale: 'age', fromAge: 15 }), ss = survivalInput(S, { scale: 'age', fromAge: 15 });
@@ -282,7 +283,7 @@ export function renderHypotheses(host, list, opts) {
     const w = welch(b, a);
     if (!w) {
       na('H2', '非正常死亡是影响寿命的最强因素。',
-        `本假说需要「正常死亡」与「非正常死亡」两组同时有数据，当前分别为 ${b.length} 位和 ${a.length} 位。请在上方「死亡性质」中同时勾选两者。`);
+        `本假说需要「正常死亡」与「非正常死亡」两组各至少 2 个有效观测，且均值差标准误大于零；当前分别为 ${b.length} 位和 ${a.length} 位。请放宽筛选。`);
       return;
     }
     const share = list.length ? (v1.length / list.filter((e) => e.violent !== null).length) * 100 : 0;

@@ -202,7 +202,8 @@ export const GROUPINGS = {
 // ── 生存分析输入构造 ─────────────────────────────────────────────────────
 // scale='age'   ：以年龄为时间轴，登基年龄处左截断（delayed entry）
 // scale='reign' ：以在位年数为时间轴，登基处 t=0
-// censorAtAbd   ：退位者在退位时删失（仅用于 reign 尺度；隔离「在位期间」的风险）
+// censorAtAbd   ：首次离位时删失（仅用于 reign 尺度；估计首次在位期间的风险，
+//                复位者不把离位间隙或第二段在位拼入）。false 则自首次登基随访至死亡。
 // fromAge      ：年龄尺度的条件起点。左截断下，若干「襁褓即位」的皇帝会让低龄处的
 //                风险集只剩一两人，KM 估计在那里毫无意义（S 会被一次死亡打掉一半）。
 //                默认自 15 岁起估计条件生存 S(t | T>15)；设为 0 可看未加条件的原始曲线。
@@ -224,7 +225,8 @@ export function survivalInput(list, { scale = 'age', censorAtAbd = true, fromAge
       const start = e.reigns[0].s;
       if (!start) { dropped.push(e); continue; }
       let end, event;
-      if (censorAtAbd && e.abd) { end = e.abd; event = 0; }
+      const firstRemoval = e.reigns[0].e || e.abd;
+      if (censorAtAbd && firstRemoval) { end = firstRemoval; event = 0; }
       else { end = e.death || e.censor; event = e.death ? 1 : 0; }
       if (!end) { dropped.push(e); continue; }
       let exit = end.t - start.t;

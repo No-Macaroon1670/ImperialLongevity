@@ -159,11 +159,15 @@ export function renderKM(host, list, opts) {
     }
   }
   const tau = scale === 'age' ? 70 : 30;
-  const rm = groups.map((g) => `${g.label} ${fmt1(rmst(g.km, tau))}`).join(' · ');
-  box.appendChild(h('p', { class: 'muted small', text: `限制平均生存时间 RMST（截至 ${tau}${scale === 'age' ? ' 岁' : ' 年'}）：${rm}。` }));
+  const rms = groups.map((g) => ({ label: g.label, value: rmst(g.km, tau, { from: tMin }) }));
+  const unsupported = rms.filter((g) => g.value === null);
+  const interval = `${tMin}–${tau}${scale === 'age' ? ' 岁' : ' 年'}`;
+  box.appendChild(h('p', { class: 'muted small', text: unsupported.length
+    ? `限制平均生存时间 RMST（共同区间 ${interval}）：暂不比较。${unsupported.map((g) => g.label).join('、')}在此区间缺少连续随访支持，或起点生存概率为零；请放宽筛选或调整条件起点。`
+    : `限制平均生存时间 RMST（共同区间 ${interval}，条件于起点存活）：${rms.map((g) => `${g.label} ${fmt1(g.value)}`).join(' · ')}。` }));
   const dropped = groups.reduce((s, g) => s + g.dropped, 0);
   box.appendChild(notes([
-    'RMST（限制平均生存时间）在存在删失时比「平均寿命」更稳健：它只统计截尾点之前的存活年数，不依赖尾部外推。',
+    'RMST（限制平均生存时间）在各组相同的起止区间内，积分条件生存概率 S(t)/S(起点)。没有覆盖该区间的连续随访支持时不比较，不填补首次入组前的年份，也不外推末次随访之后的尾部。',
     dropped && `因生卒/登基日期不全被排除：${dropped} 位（已剔除，未作插补）。`,
     scale === 'age'
       ? `年龄尺度采用左截断（延迟进入）：每位皇帝自其登基年龄进入风险集，校正「必须活到即位才会进入样本」的选择偏倚。`
@@ -171,7 +175,7 @@ export function renderKM(host, list, opts) {
           ? ` 并以满 ${fromAge} 岁为条件起点——襁褓即位者（如汉殇帝、周静帝）会使低龄段的风险集只剩一两人，一次死亡即把曲线打掉一半，那里的估计没有意义。`
           : ' 当前未设条件起点：低龄段风险集极小，曲线在那里不可解读。')
       : (censorAtAbd
-        ? '在位尺度：退位者在退位时刻删失，估计的是「在皇位上」的死亡风险。'
+        ? '首次在位分析：从首次登基起算，在首次离位时删失；复位者的离位间隙与后来在位段均不纳入。估计的是首次在位期间的死亡风险，离位删失仍需非信息性删失假定。'
         : '在位尺度：退位后继续随访至死亡，估计的是自登基起的总生存。'),
     scale === 'age' && '年龄尺度的边际解释还有一个前提：进入时间（登基年龄）需与其后的死亡时间「拟独立」（quasi-independent）。本样本并不满足——幼年即位者多出于外戚、宦官擅权之局，其后被弑概率本就更高，故 20–35 岁区间的风险集偏向高危人群，会把该段的生存曲线压低。因此本项目以「登基后年数」为主分析，年龄尺度作为参照。',
   ]));
@@ -191,6 +195,7 @@ export function renderCIF(host, list, opts) {
   const causeDefs = [
     { key: 'violent', label: '非正常死亡（被杀/战死/自杀）', color: 'var(--s2)' },
     { key: 'natural', label: '正常死亡（自然/疾病/意外）', color: 'var(--s1)' },
+    { key: 'unknown', label: '死因不明', color: 'var(--s3)' },
   ];
   // 先挂进文档再造图：Frame 要量宿主的真实宽度决定画布尺寸，
   // 若等到最后才 appendChild，构造时量到的是 0，只能回退到设计宽度
@@ -216,7 +221,7 @@ export function renderCIF(host, list, opts) {
       banner.insertBefore(h('span', { text: `【${fc.name}】`, style: 'font-weight:600' }), banner.firstChild);
       banners.appendChild(banner);
     }
-    const cif = cumulativeIncidence(withCause, ['violent', 'natural', 'unknown']);
+    const cif = cumulativeIncidence(withCause, causeDefs.map((c) => c.key));
     const plot = h('div');                       // Frame 会清空宿主，故另开一层承载
     if (banner) plot.style.opacity = '0.4';      // 退化的图降透明度，不让它看起来像正常结果
     box.appendChild(plot);
@@ -228,7 +233,8 @@ export function renderCIF(host, list, opts) {
     for (const c of causeDefs) {
       const pts = cif[c.key];
       if (!pts || pts.length < 2) continue;
-      f.add(el('path', { d: stepPath(pts, x, y, 'F'), class: 'serie-line', stroke: c.color }));
+      f.add(el('path', { d: stepPath(pts, x, y, 'F'), class: 'serie-line', stroke: c.color,
+        'stroke-dasharray': c.key === 'unknown' ? '5 3' : null }));
       const last = pts[pts.length - 1];
       f.add(el('circle', { cx: x(last.t), cy: y(last.F), r: 4, fill: c.color, stroke: 'var(--surface-1)', 'stroke-width': 2 }));
       f.add(el('text', { x: x(last.t) - 6, y: y(last.F) - 9, class: 'direct', 'text-anchor': 'end' }, `${(last.F * 100).toFixed(0)}%`));
@@ -236,7 +242,7 @@ export function renderCIF(host, list, opts) {
     }
   }
   host.appendChild(legend(causeDefs.map((c) => ({ color: c.color, label: c.label, shape: 'line' }))));
-  host.appendChild(notes(['两条曲线在同一分面内相加即为总死亡累积发生率。Aalen–Johansen 估计量正确处理竞争风险：把「被杀」当作删失会高估自然死亡风险。']));
+  host.appendChild(notes(['三条曲线在同一分面、同一时点相加即为总死亡累积发生率。死因不明是已观察到死亡但原因不明，作为单独的竞争终点（虚线）保留，不算正常死亡，也不当作删失。Aalen–Johansen 估计量处理竞争风险：把「被杀」当作删失会高估自然死亡风险。']));
   host.appendChild(tableView(['分组', '死亡方式', '终点累积发生率'], tableRows, { caption: '竞争风险终点值' }));
 }
 
@@ -316,7 +322,7 @@ export function renderCox(host, list, opts) {
   const note = h('div');
   note.appendChild(h('div', { class: 'result' }, [
     h('strong', { text: '模型：' }),
-    document.createTextNode(` Cox 比例风险（Efron 结法），时间轴＝${scale === 'age' ? '年龄（登基年龄处左截断）' : '登基后年数'}；n = ${fit.n}，死亡事件 ${fit.events}。`),
+    document.createTextNode(` Cox 比例风险（Efron 结法），时间轴＝${scale === 'age' ? '年龄（登基年龄处左截断）' : '首次登基后年数（首次离位删失，不纳入复位）'}；n = ${fit.n}，死亡事件 ${fit.events}。`),
     document.createTextNode(` 整体似然比检验 χ² = ${fmt2(fit.lrt.chi2)}，df = ${fit.lrt.df}，${fmtP(fit.lrt.p)}。`),
     fit.converged ? document.createTextNode('') : h('span', { text: '（迭代未完全收敛，结果慎用）', class: 'muted' }),
   ]));

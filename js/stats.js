@@ -53,11 +53,26 @@ export function gammaQ(a, x) {
 /** 卡方分布上尾概率 */
 export const chi2P = (x, df) => (x <= 0 || df <= 0 ? 1 : gammaQ(df / 2, x / 2));
 
-/** t 分布双尾 p（用不完全贝塔的正态/卡方近似替代：df≥10 时误差可忽略；小样本给出保守值） */
+/** t 分布双尾 p，以正则化不完全贝塔计算。 */
 export function tTestP(t, df) {
-  if (!isFinite(t)) return 1;
+  if (!Number.isFinite(df) || df <= 0 || Number.isNaN(t)) return NaN;
+  if (Math.abs(t) === Infinity) return 0;
   const x = df / (df + t * t);
   return betaInc(df / 2, 0.5, x);
+}
+
+/** 双侧 alpha 对应的正 t 临界值；与 tTestP 同一分布，避免 CI 与 p 值口径错位。 */
+export function studentTCritical(df, alpha = 0.05) {
+  if (!Number.isFinite(df) || df <= 0 || !(alpha > 0 && alpha < 1)) return NaN;
+  let lo = 0, hi = 1;
+  while (tTestP(hi, df) > alpha && hi < 1e16) hi *= 2;
+  if (tTestP(hi, df) > alpha) return NaN;
+  for (let i = 0; i < 100; i++) {
+    const mid = (lo + hi) / 2;
+    if (tTestP(mid, df) > alpha) lo = mid;
+    else hi = mid;
+  }
+  return (lo + hi) / 2;
 }
 function betaInc(a, b, x) {
   if (x <= 0) return 0;
@@ -112,14 +127,17 @@ export function describe(values) {
 
 /** Welch 两样本均值差检验 */
 export function welch(a, b) {
-  const A = describe(a), B = describe(b);
-  if (!A.n || !B.n) return null;
+  const A = describe(a.filter(Number.isFinite)), B = describe(b.filter(Number.isFinite));
+  if (A.n < 2 || B.n < 2) return null;
   const diff = A.mean - B.mean;
   const se = Math.sqrt(A.sd ** 2 / A.n + B.sd ** 2 / B.n);
-  const df = se === 0 ? 1 : (A.sd ** 2 / A.n + B.sd ** 2 / B.n) ** 2 /
+  // 两组皆无变异时不能估计 t 分布；不伪造 p=1 或零宽置信区间。
+  if (!(se > 0)) return null;
+  const df = (A.sd ** 2 / A.n + B.sd ** 2 / B.n) ** 2 /
     ((A.sd ** 2 / A.n) ** 2 / (A.n - 1) + (B.sd ** 2 / B.n) ** 2 / (B.n - 1));
-  const t = se === 0 ? 0 : diff / se;
-  return { diff, se, t, df, p: tTestP(t, df), ci: [diff - 1.96 * se, diff + 1.96 * se], A, B };
+  const t = diff / se, critical = studentTCritical(df);
+  if (!Number.isFinite(critical)) return null;
+  return { diff, se, t, df, p: tTestP(t, df), ci: [diff - critical * se, diff + critical * se], A, B };
 }
 
 /** Mann–Whitney U（正态近似，含并列校正） */
@@ -211,7 +229,16 @@ export function kaplanMeier(rows, { from = null } = {}) {
   const times = [...new Set(rows.filter((r) => r.event === 1).map((r) => r.exit))].sort((a, b) => a - b);
   let S = 1, cumVar = 0;
   const pts = [];
-  const t0 = from === null ? Math.min(...rows.map((r) => r.entry)) : from;
+  const t0 = from === null ? (rows.length ? Math.min(...rows.map((r) => r.entry)) : 0) : from;
+  // 保留删失者提供的随访范围和内部无风险集的空档，不能只靠死亡时点推断支持域。
+  const support = [];
+  for (const r of rows.slice().sort((a, b) => a.entry - b.entry)) {
+    const start = Math.max(t0, r.entry);
+    if (r.exit <= start) continue;
+    const last = support[support.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], r.exit);
+    else support.push([start, r.exit]);
+  }
   pts.push({ t: t0, S: 1, lo: 1, hi: 1, atRisk: rows.filter((r) => r.entry <= t0 && r.exit > t0).length, events: 0 });
   for (const t of times) {
     if (t <= t0) continue;
@@ -232,6 +259,7 @@ export function kaplanMeier(rows, { from = null } = {}) {
   const medIdx = pts.findIndex((p) => p.S <= 0.5);
   return {
     points: pts,
+    support,
     median: medIdx > 0 ? pts[medIdx].t : null,
     n: rows.length,
     events: rows.filter((r) => r.event === 1).length,
@@ -239,15 +267,22 @@ export function kaplanMeier(rows, { from = null } = {}) {
   };
 }
 
-/** 限制平均生存时间 RMST（截至 tau），对删失稳健的「平均」替代 */
-export function rmst(km, tau) {
-  let area = 0, prev = km.points[0].t, prevS = 1;
+/** 条件 RMST：从 from 至 tau 积分 S(t)/S(from)；没有完整随访支持时返回 null。
+ * 比较组必须显式传同一 from/tau，不能各取自己的首个进入年龄。 */
+export function rmst(km, tau, { from = km.points[0]?.t } = {}) {
+  if (!km.n || !Number.isFinite(from) || !Number.isFinite(tau) || tau <= from) return null;
+  // 单个连续支持段必须覆盖整个积分窗：不补首个入组前的 S=1，不跨空档，不外推尾部。
+  if (!km.support.some(([start, end]) => start <= from && end >= tau)) return null;
+  const baseline = km.at(from);
+  if (!(baseline > 0)) return null;
+  let area = 0, prev = from, prevS = baseline;
   for (const p of km.points) {
+    if (p.t <= from) continue;
     if (p.t > tau) break;
     area += prevS * (p.t - prev); prev = p.t; prevS = p.S;
   }
   area += prevS * Math.max(0, tau - prev);
-  return area;
+  return area / baseline;
 }
 
 // ── Log-rank 检验（k 组，支持左截断） ─────────────────────────────────────
