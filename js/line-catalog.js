@@ -66,7 +66,9 @@ export function buildLineCatalog({ lines, onPick }) {
     nm.textContent = line.name;
     const cnt = document.createElement('span');
     cnt.className = 'lc-count';
-    cnt.textContent = `${line.stops.length} 站`;
+    // 序、落点（st.full）是定调卡不是站：各线 lede 自述的「十一站」、舆图上的「第 n / N 站」
+    // 都不算这两张，目录这里原先算进去，石窟线就成了「13 站」对 lede「十一站」
+    cnt.textContent = `${line.stops.filter((st) => !st.full).length} 站`;
     nm.appendChild(cnt);
     const sub = document.createElement('div');
     sub.className = 'lc-sub';
