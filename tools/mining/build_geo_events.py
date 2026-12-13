@@ -309,9 +309,14 @@ def load_dynasties():
     src = io.open(os.path.join(ROOT, 'js/dynasties.js'), encoding='utf-8').read()
     src = src[src.find('export const DYNASTIES'):src.find('export const SUCCESSION')]
     out = []
-    for m in re.finditer(r"D\('([a-z0-9_]+)',\s*'([^']+)',\s*(-?\d+),\s*(-?\d+)", src):
+    ms = list(re.finditer(r"D\('([a-z0-9_]+)',\s*'([^']+)',\s*(-?\d+),\s*(-?\d+)", src))
+    for i, m in enumerate(ms):
         key, name, s0, e0 = m.groups()
-        blk = src[m.start():m.start() + 2600]
+        # 只读到下一个 D( 为止。旧版固定往后读 2600 字：无 cap 的政权（youqiong、
+        # mengwu，有意留空）会一路读进下一条、拿走邻居的都城——有穷落到郑州商城，
+        # 蒙兀国落到靖西，图上「靖西市，两朝古都」即由此而来
+        end = ms[i + 1].start() if i + 1 < len(ms) else len(src)
+        blk = src[m.start():min(end, m.start() + 2600)]
         cap = re.search(r"cap: (\[[^\]]*\])", blk)
         out.append({'key': key, 'name': name, 's': int(s0), 'e': int(e0),
                     'cap': re.findall(r"'([^']+)'", cap.group(1)) if cap else None})

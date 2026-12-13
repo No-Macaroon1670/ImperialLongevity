@@ -1122,6 +1122,10 @@ function draw() {
   // 实核：北京市那摞落点 100% 在城内（北京市25＋北京9）——城里已立门户，
   // 兜底簇改「北京周边」（用户裁定）；两个兜底簇撞同一锚时近者留名、远者按方位
   const NAMES = new Map();
+  // 簇名用众数落点名，但有的落点名是行政区而读者认的是那座馆：台北故宫的藏品
+  // 落点写作「士林區」（zhwiki 正题，繁体），簇上照抄就成了全图唯一一个繁体区名。
+  // 只改簇上的显示，不动数据里的地名（坐标仍从「士林區」解析）
+  const SHOW_AS = { '士林區': '台北故宫' };
   {
     const folded = [];
     for (const g of gs2) {
@@ -1137,7 +1141,7 @@ function draw() {
       }
       const top = Object.entries(cnt).sort((a2, b2) => b2[1] - a2[1])[0];
       if (top && top[1] >= g.rows.length * 0.4) {
-        NAMES.set(gidOf(g), top[0]);
+        NAMES.set(gidOf(g), SHOW_AS[top[0]] || top[0]);
       } else {
         let best = null, bd = Infinity, bxy = null;
         for (const [nm, lat, lon] of ANCHORS.concat(ANCHORS_FAR)) {
