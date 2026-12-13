@@ -41,7 +41,7 @@ js/sections-stats.js           统计页的章节表
 js/sections-panorama.js        全景页的章节表
 styles.css                     主题（浅/深两套「选定」步进）、版式
 js/schema.js                   编码表、日期解析（含公元前天文纪年换算）
-js/dynasties.js                131 个政权的起讫、大一统属性、时代分组、正统序列与北方主线
+js/dynasties.js                142 个政权的起讫、大一统属性、时代分组、正统序列与北方主线
 js/data-1..9-*.js              帝王原始记录（紧凑短键格式，按时代分册）
 js/data.js                     装配、派生变量、DSI、分组定义、生存分析输入构造
 js/stats.js                    统计引擎（见下）
